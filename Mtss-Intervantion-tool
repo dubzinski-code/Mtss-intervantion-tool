@@ -1,0 +1,773 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { Upload, Users, User, FileText, AlertTriangle, CheckCircle, Brain, Heart, Activity, BookOpen, Printer, Edit2, Plus, Trash2, Save, X, RefreshCw } from 'lucide-react';
+
+// --- Types & Interfaces ---
+
+interface StudentData {
+  id: string; // "תלמיד.ה 1"
+  strengths: string[];
+  difficulties: {
+    academic: boolean;
+    emotional: boolean;
+    social: boolean;
+    attention: boolean;
+    sensory: boolean;
+  };
+  details: Record<string, string>;
+}
+
+interface ClassAnalysis {
+  totalStudents: number;
+  topStrengths: { name: string; count: number }[];
+  topChallenges: { name: string; count: number }[];
+  goals: string[];
+}
+
+type StrategyCategory = 'academic' | 'emotional' | 'attention' | 'social' | 'sensory';
+type StrategyTier = 'universal' | 'targeted' | 'individual';
+
+interface StrategiesMap {
+  [key: string]: {
+    [key in StrategyTier]: string[];
+  };
+}
+
+// --- Initial Data (The "Brain") ---
+
+const INITIAL_STRATEGIES: StrategiesMap = {
+  academic: {
+    universal: [
+      "שימוש בעזרי זיכרון חזותיים בכיתה (פוסטרים, מחוונים).",
+      "הקניית אסטרטגיות למידה מפורשות לפני כל משימה מורכבת.",
+      "שימוש בטקסטים דיגיטליים המאפשרים הגדלה והקראה."
+    ],
+    targeted: [
+      "קבוצת הקניה מוקדמת (הטרמה) לפני שיעורים חדשים.",
+      "תרגול ממוקד של אוצר מילים מרכזי בקבוצות קטנות."
+    ],
+    individual: [
+      "התאמת היקף שיעורי הבית.",
+      "שימוש בטכנולוגיה מסייעת (הקראה/הכתבה).",
+      "בניית דפי עבודה מודולריים ומדורגים."
+    ]
+  },
+  emotional: {
+    universal: [
+      "פתיחת בוקר עם 'מד רגשות' או סבב שיתוף.",
+      "יצירת פינת רגיעה בכיתה הזמינה לכולם.",
+      "שיח כיתתי על נרמול כישלונות כחלק מהלמידה."
+    ],
+    targeted: [
+      "קבוצת 'כישורי חיים' לחיזוק ויסות רגשי.",
+      "מעגלי שיח קטנים לעיבוד חוויות חברתיות."
+    ],
+    individual: [
+      "שיחות אישיות קבועות עם המחנכת/יועצת (זמן עוגן).",
+      "כרטיסיית 'יציאה להתאווררות' מוסכמת מראש.",
+      "מתן תפקיד כיתתי מעצים לחיזוק הביטחון."
+    ]
+  },
+  attention: {
+    universal: [
+      "שילוב הפסקות פעילות ותנועה במהלך השיעור.",
+      "חלוקת משימות ארוכות למקצים קצרים (Chunking).",
+      "הוראות ברורות, קצרות וכתובות על הלוח."
+    ],
+    targeted: [
+      "מקומות ישיבה אסטרטגיים (קרוב למורה, רחוק מהסחות).",
+      "קבוצת מיקוד ללימוד אסטרטגיות התארגנות."
+    ],
+    individual: [
+      "שימוש באוזניות חוסמות רעש בעת עבודה עצמאית.",
+      "דף מעקב אישי לחיזוקים חיוביים על התנהגות רצויה.",
+      "שימוש בטיימר ויזואלי לניהול זמן."
+    ]
+  },
+  social: {
+    universal: [
+      "למידה שיתופית בקבוצות הטרוגניות משתנות.",
+      "ציון ימי הולדת ואירועים חברתיים כחלק מהשגרה."
+    ],
+    targeted: [
+      "תיווך בהפסקות - משחקים מאורגנים.",
+      "קבוצת מיומנויות חברתיות בהנחיית יועצת."
+    ],
+    individual: [
+      "הצמדת 'חונך' או חבר מלווה בפעילויות חברתיות.",
+      "שיחות רפלקציה לאחר אירועים חברתיים (ניתוח אירוע)."
+    ]
+  },
+  sensory: {
+    universal: [
+      "שמירה על סביבה מאורגנת ולא עמוסה מדי ויזואלית.",
+      "מתן אפשרות לעבודה בעמידה או בתנועה בחלק מהזמן."
+    ],
+    targeted: [
+      "מסלול תחושתי במסדרון או בחצר.",
+    ],
+    individual: [
+      "אביזרים תחושתיים אישיים (כדור לחץ, גומייה לכיסא).",
+      "התאמת התאורה או המיקום ביחס למזגן/חלון."
+    ]
+  }
+};
+
+// --- Mock Data Generator ---
+const generateDemoData = (): string => {
+  let csv = `תלמידי בית ספר אנונימי (123456),שליטה במיומנויות השפה,שליטה במתמטיקה,היבטים רגשיים,היבטים חברתיים,תפקודי קשב,תחומי עניין וחוזקות\n`;
+  for (let i = 1; i <= 25; i++) {
+    const lang = Math.random() > 0.8 ? "מתקשה" : "תקין";
+    const math = Math.random() > 0.6 ? "מתקשה" : "תקין";
+    const emo = Math.random() > 0.85 ? "מתקשה" : "תקין";
+    const social = Math.random() > 0.9 ? "מתקשה" : "תקין";
+    const attn = Math.random() > 0.7 ? "מתקשה" : "תקין";
+    const strength = i % 3 === 0 ? "ציור ואומנות" : i % 2 === 0 ? "ספורט ותנועה" : "מוזיקה";
+    csv += `תלמיד.ה ${i},${lang},${math},${emo},${social},${attn},${strength}\n`;
+  }
+  return csv;
+};
+
+// --- Helper Components ---
+
+const Button = ({ onClick, children, variant = 'primary', className = '', disabled = false }: any) => {
+  const baseStyle = "px-4 py-2 rounded-lg font-medium transition-all duration-200 flex items-center justify-center gap-2";
+  const variants = {
+    primary: "bg-blue-600 text-white hover:bg-blue-700 shadow-md",
+    secondary: "bg-white text-blue-600 border border-blue-200 hover:bg-blue-50 hover:border-blue-300",
+    danger: "bg-red-50 text-red-600 border border-red-200 hover:bg-red-100",
+    success: "bg-green-600 text-white hover:bg-green-700 shadow-md",
+    ghost: "bg-transparent text-slate-500 hover:text-blue-600 hover:bg-blue-50 p-1"
+  };
+  
+  return (
+    <button 
+      onClick={onClick} 
+      disabled={disabled}
+      className={`${baseStyle} ${variants[variant as keyof typeof variants]} ${className} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+    >
+      {children}
+    </button>
+  );
+};
+
+// Editable List Component
+const EditableStrategyList = ({ items, onUpdate }: { items: string[], onUpdate: (newItems: string[]) => void }) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedItems, setEditedItems] = useState([...items]);
+
+  React.useEffect(() => {
+    if (!isEditing) setEditedItems([...items]);
+  }, [items, isEditing]);
+
+  const handleSave = () => {
+    onUpdate(editedItems.filter(item => item.trim() !== ""));
+    setIsEditing(false);
+  };
+
+  const handleChange = (index: number, value: string) => {
+    const newItems = [...editedItems];
+    newItems[index] = value;
+    setEditedItems(newItems);
+  };
+
+  const handleDelete = (index: number) => {
+    const newItems = editedItems.filter((_, i) => i !== index);
+    setEditedItems(newItems);
+  };
+
+  const handleAdd = () => {
+    setEditedItems([...editedItems, ""]);
+  };
+
+  if (isEditing) {
+    return (
+      <div className="bg-white border border-blue-300 rounded p-3 animate-fade-in">
+        <div className="flex justify-between items-center mb-2">
+          <span className="text-xs font-bold text-blue-600">מצב עריכה</span>
+          <div className="flex gap-2">
+            <button onClick={() => setIsEditing(false)} className="text-slate-400 hover:text-slate-600" title="ביטול"><X size={16}/></button>
+            <button onClick={handleSave} className="text-green-600 hover:text-green-700" title="שמור"><CheckCircle size={16}/></button>
+          </div>
+        </div>
+        <ul className="space-y-2">
+          {editedItems.map((item, index) => (
+            <li key={index} className="flex gap-2 items-start">
+              <input
+                type="text"
+                value={item}
+                onChange={(e) => handleChange(index, e.target.value)}
+                className="flex-1 p-1 text-sm border border-slate-200 rounded focus:border-blue-400 outline-none"
+                placeholder="הקלד המלצה כאן..."
+                autoFocus={index === editedItems.length - 1 && item === ""}
+              />
+              <button onClick={() => handleDelete(index)} className="text-red-400 hover:text-red-600 mt-1">
+                <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button onClick={handleAdd} className="mt-2 text-xs flex items-center gap-1 text-blue-600 font-medium hover:underline">
+          <Plus size={12} /> הוסף המלצה
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative group">
+       <button 
+        onClick={() => setIsEditing(true)} 
+        className="absolute left-0 -top-1 opacity-0 group-hover:opacity-100 transition-opacity p-1 text-slate-400 hover:text-blue-600 print:hidden"
+        title="ערוך המלצות"
+      >
+        <Edit2 size={14} />
+      </button>
+      <ul className="list-disc list-inside space-y-1 text-sm text-slate-700 pr-2">
+        {items.map((s, i) => <li key={i}>{s}</li>)}
+      </ul>
+    </div>
+  );
+};
+
+const Card = ({ title, children, icon: Icon, color = "blue", className = "" }: any) => (
+  <div className={`bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden ${className}`}>
+    <div className={`bg-${color}-50 p-4 border-b border-${color}-100 flex items-center gap-2`}>
+      {Icon && <Icon className={`w-5 h-5 text-${color}-600`} />}
+      <h3 className={`font-bold text-${color}-800 text-lg`}>{title}</h3>
+    </div>
+    <div className="p-5">
+      {children}
+    </div>
+  </div>
+);
+
+const InterventionRow = ({ tier, title, strategies, students = [], color, onUpdateStrategies }: any) => (
+  <div className={`mb-6 border-r-4 border-${color}-500 bg-slate-50 rounded-r-lg p-4`}>
+    <div className="flex items-center gap-2 mb-3">
+      <span className={`px-2 py-1 bg-${color}-100 text-${color}-800 text-xs font-bold rounded`}>{tier}</span>
+      <h4 className="font-bold text-slate-800">{title}</h4>
+    </div>
+    
+    <div className="grid md:grid-cols-2 gap-4">
+      <div>
+        <h5 className="font-semibold text-sm text-slate-600 mb-2 flex items-center justify-between">
+          אסטרטגיות מומלצות (UDL):
+        </h5>
+        <EditableStrategyList items={strategies} onUpdate={onUpdateStrategies} />
+      </div>
+      {students.length > 0 && (
+        <div className="bg-white p-3 rounded border border-slate-200">
+          <h5 className="font-semibold text-sm text-slate-600 mb-2">עבור התלמידים:</h5>
+          <div className="flex flex-wrap gap-1">
+            {students.map((s: string, i: number) => (
+              <span key={i} className="text-xs bg-slate-100 px-2 py-1 rounded text-slate-600 border border-slate-200">
+                {s}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  </div>
+);
+
+export default function AnchorApp() {
+  const [screen, setScreen] = useState<'home' | 'class' | 'individual'>('home');
+  const [data, setData] = useState<StudentData[] | null>(null);
+  const [analysis, setAnalysis] = useState<ClassAnalysis | null>(null);
+  const [selectedStudentId, setSelectedStudentId] = useState<string>("");
+  const [strategies, setStrategies] = useState<StrategiesMap>(INITIAL_STRATEGIES);
+  const [personalNotes, setPersonalNotes] = useState<string>("");
+  const [fileName, setFileName] = useState<string>("");
+  
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const updateStrategy = (category: string, tier: StrategyTier, newItems: string[]) => {
+    setStrategies(prev => ({
+      ...prev,
+      [category]: {
+        ...prev[category],
+        [tier]: newItems
+      }
+    }));
+  };
+
+  const parseCSV = (text: string) => {
+    try {
+      const lines = text.trim().split('\n');
+      const headers = lines[0].split(',').map(h => h.trim());
+      
+      const nameIndex = headers.findIndex(h => h.includes('תלמידי בית ספר אנונימי'));
+      if (nameIndex === -1) {
+        alert("שגיאה: לא נמצאה עמודת 'תלמידי בית ספר אנונימי'. אנא ודאי שהקובץ תקין.");
+        return;
+      }
+
+      const parsedData: StudentData[] = [];
+      const strengthCounts: Record<string, number> = {};
+      const challengeCounts: Record<string, number> = {
+        academic: 0, emotional: 0, social: 0, attention: 0, sensory: 0
+      };
+
+      const findCol = (keywords: string[]) => headers.findIndex(h => keywords.some(k => h.includes(k)));
+
+      const colMap = {
+        lang: findCol(['שפה', 'אוריינות']),
+        math: findCol(['מתמטיקה', 'חשבון']),
+        emo: findCol(['רגשי']),
+        social: findCol(['חברתי']),
+        attn: findCol(['קשב']),
+        sensory: findCol(['חושי', 'תנועתי']),
+        strength: findCol(['חוזקות', 'עניין'])
+      };
+
+      for (let i = 1; i < lines.length; i++) {
+        const row = lines[i].split(',').map(c => c.trim());
+        if (row.length < headers.length * 0.5) continue;
+
+        const name = row[nameIndex];
+        if (!name.match(/תלמיד(\.|ה)?\s*\d+/)) {
+          alert(`שגיאה בשורה ${i + 1}: השם "${name}" אינו בפורמט אנונימי (תלמיד.ה + מספר).`);
+          return;
+        }
+
+        const isDiff = (idx: number) => idx !== -1 && row[idx] && !row[idx].includes('תקין') && !row[idx].includes('מתקדם') && !row[idx].includes('מצטיין');
+        
+        const student: StudentData = {
+          id: name,
+          strengths: colMap.strength !== -1 ? [row[colMap.strength]] : [],
+          difficulties: {
+            academic: isDiff(colMap.lang) || isDiff(colMap.math),
+            emotional: isDiff(colMap.emo),
+            social: isDiff(colMap.social),
+            attention: isDiff(colMap.attn),
+            sensory: isDiff(colMap.sensory)
+          },
+          details: {
+            lang: colMap.lang !== -1 ? row[colMap.lang] : '',
+          }
+        };
+
+        if (student.difficulties.academic) challengeCounts.academic++;
+        if (student.difficulties.emotional) challengeCounts.emotional++;
+        if (student.difficulties.social) challengeCounts.social++;
+        if (student.difficulties.attention) challengeCounts.attention++;
+        if (student.difficulties.sensory) challengeCounts.sensory++;
+
+        if (student.strengths[0]) {
+          const s = student.strengths[0];
+          strengthCounts[s] = (strengthCounts[s] || 0) + 1;
+        }
+
+        parsedData.push(student);
+      }
+
+      setData(parsedData);
+
+      const topStrengths = Object.entries(strengthCounts)
+        .sort(([,a], [,b]) => b - a)
+        .slice(0, 3)
+        .map(([name, count]) => ({ name, count }));
+
+      const topChallenges = Object.entries(challengeCounts)
+        .sort(([,a], [,b]) => b - a)
+        .map(([key, count]) => {
+          const mapName: Record<string, string> = { academic: "לימודי", emotional: "רגשי", social: "חברתי", attention: "קשב", sensory: "ויסות חושי" };
+          return { name: mapName[key], count };
+        })
+        .filter(c => c.count > 0)
+        .slice(0, 3);
+
+      const goals = [];
+      if (topChallenges[0]) goals.push(`שיפור המענים בתחום ה${topChallenges[0].name} בקרב ${Math.round((topChallenges[0].count / parsedData.length) * 100)}% מתלמידי הכיתה.`);
+      if (topChallenges[1]) goals.push(`חיזוק מיומנויות בתחום ה${topChallenges[1].name} תוך שימוש בחוזקות ה${topStrengths[0]?.name || 'כיתתיות'}.`);
+
+      setAnalysis({
+        totalStudents: parsedData.length,
+        topStrengths,
+        topChallenges,
+        goals
+      });
+
+      setScreen('class');
+    } catch (e) {
+      alert("אירעה שגיאה בטעינת הקובץ. אנא וודאי שהקובץ תקין.");
+      console.error(e);
+    }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setFileName(file.name);
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        parseCSV(event.target?.result as string);
+      };
+      reader.readAsText(file);
+    }
+  };
+
+  const loadDemo = () => {
+    setFileName("demo_data.csv");
+    parseCSV(generateDemoData());
+  };
+
+  const printPage = () => window.print();
+
+  // --- Render Functions ---
+
+  const renderHome = () => (
+    <div className="max-w-3xl mx-auto space-y-8 animate-fade-in">
+      <div className="text-center space-y-4">
+        <h1 className="text-4xl font-bold text-blue-900">מנתוני "העוגן" לתוכנית עבודה</h1>
+        <p className="text-xl text-slate-600">כלי דיגיטלי לבניית תוכניות התערבות כיתתיות ואישיות בגישת MTSS ו-UDL</p>
+      </div>
+
+      <div className="bg-white p-8 rounded-2xl shadow-lg border-t-4 border-blue-500">
+        <h2 className="text-2xl font-bold mb-4 flex items-center gap-2">
+          <FileText className="text-blue-500" />
+          איך מתחילים?
+        </h2>
+        <ol className="list-decimal list-inside space-y-3 text-lg text-slate-700 mb-8">
+          <li>היכנסי למערכת "העוגן" והפיקי דוח אקסל/CSV כיתתי.</li>
+          <li><strong>חשוב מאוד:</strong> ודאי שהקובץ אינו מכיל שמות תלמידים אלא מספרים בלבד (למשל: "תלמיד.ה 1").</li>
+          <li>טעני את הקובץ לכאן וקבלי מיד תוכנית עבודה מוצעת.</li>
+        </ol>
+
+        <div className="bg-amber-50 border border-amber-200 p-4 rounded-lg flex items-start gap-3 mb-8">
+          <AlertTriangle className="text-amber-600 flex-shrink-0 mt-1" />
+          <div className="text-sm text-amber-800">
+            <strong>הצהרת פרטיות:</strong> המערכת פועלת באופן מקומי על הדפדפן שלך. שום מידע לא נשלח לשרת חיצוני.
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-4 justify-center">
+          <div className="relative group">
+            <input 
+              type="file" 
+              accept=".csv,.xls,.xlsx" 
+              onChange={handleFileUpload}
+              ref={fileInputRef}
+              className="hidden"
+              id="file-upload"
+            />
+            <label 
+              htmlFor="file-upload"
+              className="cursor-pointer bg-blue-600 text-white px-8 py-4 rounded-xl flex items-center gap-3 font-bold hover:bg-blue-700 transition shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+            >
+              <Upload />
+              טעינת קובץ נתונים (CSV)
+            </label>
+          </div>
+          <Button variant="secondary" onClick={loadDemo} className="py-4 px-8 rounded-xl">
+            טעינת נתונים לדוגמה
+          </Button>
+        </div>
+      </div>
+      
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center text-slate-500 text-sm">
+        <div className="p-4 bg-slate-50 rounded-lg">
+          <Activity className="mx-auto mb-2 text-blue-400" />
+          מיפוי הוליסטי רב-ממדי
+        </div>
+        <div className="p-4 bg-slate-50 rounded-lg">
+          <Brain className="mx-auto mb-2 text-purple-400" />
+          עריכה והתאמה אישית
+        </div>
+        <div className="p-4 bg-slate-50 rounded-lg">
+          <Users className="mx-auto mb-2 text-green-400" />
+          מענה לרבדים (MTSS)
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderClassPlan = () => {
+    if (!analysis || !data) return null;
+
+    return (
+      <div className="space-y-6 animate-fade-in print:p-0">
+        <div className="bg-gradient-to-l from-blue-600 to-indigo-700 text-white p-6 rounded-xl shadow-lg print:text-black print:bg-none print:border print:border-black">
+          <div className="flex justify-between items-start">
+            <div>
+              <h2 className="text-3xl font-bold mb-2">סיפור כיתתי: תמונת מצב</h2>
+              <p className="opacity-90">מבוסס על נתוני {analysis.totalStudents} תלמידים</p>
+            </div>
+            <Button variant="secondary" onClick={printPage} className="print:hidden bg-white/20 text-white border-white/40 hover:bg-white/30">
+              <Printer className="w-4 h-4" /> הדפסת תוכנית
+            </Button>
+          </div>
+          
+          <div className="grid md:grid-cols-3 gap-6 mt-6">
+            <div className="bg-white/10 p-4 rounded-lg backdrop-blur-sm print:border print:border-black print:text-black">
+              <div className="flex items-center gap-2 mb-2 font-bold text-green-200 print:text-black">
+                <Heart className="w-5 h-5" /> חוזקות בולטות
+              </div>
+              <ul className="space-y-1">
+                {analysis.topStrengths.map((s, i) => (
+                  <li key={i}>{s.name} ({s.count} תלמידים)</li>
+                ))}
+              </ul>
+            </div>
+            <div className="bg-white/10 p-4 rounded-lg backdrop-blur-sm print:border print:border-black print:text-black">
+              <div className="flex items-center gap-2 mb-2 font-bold text-amber-200 print:text-black">
+                <AlertTriangle className="w-5 h-5" /> אתגרים מרכזיים
+              </div>
+              <ul className="space-y-1">
+                {analysis.topChallenges.map((s, i) => (
+                  <li key={i}>{s.name} ({s.count} תלמידים)</li>
+                ))}
+              </ul>
+            </div>
+            <div className="bg-white/10 p-4 rounded-lg backdrop-blur-sm print:border print:border-black print:text-black">
+              <div className="flex items-center gap-2 mb-2 font-bold text-blue-200 print:text-black">
+                <CheckCircle className="w-5 h-5" /> יעדים נבחרים
+              </div>
+              <ul className="space-y-1 text-sm">
+                {analysis.goals.map((g, i) => (
+                  <li key={i}>• {g}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <h3 className="text-2xl font-bold text-slate-800 mt-8 mb-4 border-b pb-2">תוכנית התערבות כיתתית לפי רבדי ה-MTSS</h3>
+        
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+          <div className="space-y-8">
+            {analysis.topChallenges.some(c => c.name === "לימודי") && (
+              <section>
+                <h4 className="text-lg font-bold text-blue-800 mb-4 bg-blue-50 p-2 rounded">תחום לימודי / שפתי</h4>
+                <InterventionRow 
+                  tier="רובד אוניברסלי (Tier 1)"
+                  title="מענה בתוך הכיתה לכלל התלמידים"
+                  color="green"
+                  strategies={strategies.academic.universal}
+                  onUpdateStrategies={(items: string[]) => updateStrategy('academic', 'universal', items)}
+                />
+                <InterventionRow 
+                  tier="רובד ממוקד (Tier 2)"
+                  title="מענה לקבוצות קטנות"
+                  color="yellow"
+                  strategies={strategies.academic.targeted}
+                  onUpdateStrategies={(items: string[]) => updateStrategy('academic', 'targeted', items)}
+                  students={data.filter(s => s.difficulties.academic).map(s => s.id)}
+                />
+              </section>
+            )}
+
+             {(analysis.topChallenges.some(c => c.name === "רגשי") || analysis.topChallenges.some(c => c.name === "חברתי")) && (
+              <section className="mt-8">
+                <h4 className="text-lg font-bold text-purple-800 mb-4 bg-purple-50 p-2 rounded">תחום רגשי-חברתי (SEL)</h4>
+                <InterventionRow 
+                  tier="רובד אוניברסלי (Tier 1)"
+                  title="אקלים כיתתי ושיעורי חינוך"
+                  color="green"
+                  strategies={[...strategies.emotional.universal, ...strategies.social.universal]}
+                  onUpdateStrategies={(items: string[]) => {
+                     updateStrategy('emotional', 'universal', items); 
+                  }}
+                />
+                <InterventionRow 
+                  tier="רובד ממוקד (Tier 2)"
+                  title="קבוצות חברתיות / שיח רגשי"
+                  color="yellow"
+                  strategies={[...strategies.emotional.targeted, ...strategies.social.targeted]}
+                  onUpdateStrategies={(items: string[]) => updateStrategy('emotional', 'targeted', items)}
+                  students={data.filter(s => s.difficulties.emotional || s.difficulties.social).map(s => s.id)}
+                />
+              </section>
+            )}
+
+            {analysis.topChallenges.some(c => c.name === "קשב") && (
+              <section className="mt-8">
+                <h4 className="text-lg font-bold text-orange-800 mb-4 bg-orange-50 p-2 rounded">תפקודי קשב והתארגנות</h4>
+                <InterventionRow 
+                  tier="רובד אוניברסלי (Tier 1)"
+                  title="עיצוב סביבה והוראה מותאמת קשב"
+                  color="green"
+                  strategies={strategies.attention.universal}
+                  onUpdateStrategies={(items: string[]) => updateStrategy('attention', 'universal', items)}
+                />
+                <InterventionRow 
+                  tier="רובד ממוקד (Tier 2)"
+                  title="הקניית אסטרטגיות בקבוצה"
+                  color="yellow"
+                  strategies={strategies.attention.targeted}
+                  onUpdateStrategies={(items: string[]) => updateStrategy('attention', 'targeted', items)}
+                  students={data.filter(s => s.difficulties.attention).map(s => s.id)}
+                />
+              </section>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderIndividualPlan = () => {
+    if (!data) return null;
+    const student = data.find(s => s.id === selectedStudentId);
+
+    React.useEffect(() => {
+        setPersonalNotes("");
+    }, [selectedStudentId]);
+
+    return (
+      <div className="space-y-6 animate-fade-in">
+        <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 print:hidden">
+          <label className="block text-sm font-medium text-slate-700 mb-2">בחר תלמיד/ה להפקת תוכנית אישית:</label>
+          <select 
+            className="w-full p-3 border border-slate-300 rounded-lg"
+            value={selectedStudentId}
+            onChange={(e) => setSelectedStudentId(e.target.value)}
+          >
+            <option value="">-- בחר תלמיד מהרשימה --</option>
+            {data.map(s => (
+              <option key={s.id} value={s.id}>{s.id}</option>
+            ))}
+          </select>
+        </div>
+
+        {student && (
+          <div className="print:block">
+            <div className="bg-white border-r-4 border-blue-500 p-6 rounded-xl shadow-sm mb-6 flex justify-between items-start">
+              <div>
+                <h2 className="text-2xl font-bold text-slate-800 mb-1">תוכנית התערבות אישית</h2>
+                <h3 className="text-xl text-blue-600 font-semibold">{student.id}</h3>
+              </div>
+              <Button variant="secondary" onClick={printPage} className="print:hidden">
+                <Printer className="w-4 h-4" /> הדפסה
+              </Button>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-6 mb-8">
+              <Card title="חוזקות ותחומי עניין" icon={Heart} color="green">
+                 <ul className="list-disc list-inside">
+                   {student.strengths.length > 0 ? student.strengths.map((s,i) => <li key={i}>{s}</li>) : <li>לא צוינו חוזקות ספציפיות במיפוי</li>}
+                 </ul>
+              </Card>
+
+              <Card title="מוקדי קושי שזוהו" icon={AlertTriangle} color="red">
+                <ul className="space-y-2">
+                  {student.difficulties.academic && <li className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-red-500"></div> קושי לימודי/שפתי</li>}
+                  {student.difficulties.emotional && <li className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-red-500"></div> היבטים רגשיים</li>}
+                  {student.difficulties.social && <li className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-red-500"></div> קשיים חברתיים</li>}
+                  {student.difficulties.attention && <li className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-red-500"></div> תפקודי קשב</li>}
+                  {student.difficulties.sensory && <li className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-red-500"></div> ויסות חושי/תנועתי</li>}
+                </ul>
+              </Card>
+            </div>
+
+            <h3 className="text-xl font-bold text-slate-800 mb-4">תוכנית עבודה מומלצת (MTSS Tier 3)</h3>
+            
+            <div className="space-y-6">
+              {student.difficulties.academic && (
+                <Card title="מענים לימודיים" icon={BookOpen} color="blue">
+                  <div className="grid md:grid-cols-2 gap-4">
+                     <div>
+                       <strong className="block mb-2 text-sm text-blue-800">התאמות בדרכי הוראה (UDL):</strong>
+                       <EditableStrategyList 
+                         items={strategies.academic.individual} 
+                         onUpdate={(items) => updateStrategy('academic', 'individual', items)}
+                       />
+                     </div>
+                     <div>
+                        <strong className="block mb-2 text-sm text-blue-800">התאמות בדרכי היבחנות:</strong>
+                        <p className="text-sm text-slate-700">הארכת זמן, הקראה, התעלמות משגיאות כתיב.</p>
+                     </div>
+                  </div>
+                </Card>
+              )}
+
+              {(student.difficulties.emotional || student.difficulties.social) && (
+                <Card title="מענים רגשיים-חברתיים" icon={Heart} color="purple">
+                   <div className="grid md:grid-cols-2 gap-4">
+                     <div>
+                       <strong className="block mb-2 text-sm text-purple-800">פעולות המורה בכיתה:</strong>
+                       <EditableStrategyList 
+                         items={[...strategies.emotional.individual, ...strategies.social.individual]} 
+                         onUpdate={(items) => {
+                             updateStrategy('emotional', 'individual', items);
+                         }}
+                       />
+                     </div>
+                  </div>
+                </Card>
+              )}
+              
+               {student.difficulties.attention && (
+                <Card title="מענים לתפקודי קשב" icon={Activity} color="orange">
+                   <div>
+                     <strong className="block mb-2 text-sm text-orange-800">ניהול סביבה וזמן:</strong>
+                     <EditableStrategyList 
+                         items={strategies.attention.individual} 
+                         onUpdate={(items) => updateStrategy('attention', 'individual', items)}
+                       />
+                   </div>
+                </Card>
+              )}
+              
+              <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4 mt-6 break-inside-avoid">
+                 <h4 className="font-bold text-yellow-800 mb-2 flex items-center gap-2">
+                    <Edit2 size={16}/> הערות אישיות והתאמות נוספות:
+                 </h4>
+                 <textarea
+                    className="w-full bg-white border border-yellow-300 rounded p-3 text-sm focus:outline-none focus:border-yellow-500"
+                    rows={4}
+                    placeholder="הוסיפי כאן יעדים אישיים, נקודות לשימור, או דגשים מיוחדים לתלמיד/ה זה/זו..."
+                    value={personalNotes}
+                    onChange={(e) => setPersonalNotes(e.target.value)}
+                 />
+              </div>
+            </div>
+
+            <div className="mt-12 pt-8 border-t border-slate-300 hidden print:flex justify-between text-sm text-slate-600">
+              <div>חתימת מחנכת הכיתה: ___________________</div>
+              <div>חתימת רכזת הכלה: ___________________</div>
+              <div>תאריך: ___________________</div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-right font-sans" dir="rtl">
+      <nav className="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-10 print:hidden">
+        <div className="max-w-6xl mx-auto px-4">
+          <div className="flex justify-between items-center h-16">
+            <div className="flex items-center gap-2 text-blue-700 font-bold text-xl cursor-pointer" onClick={() => setScreen('home')}>
+              <div className="w-8 h-8 bg-blue-600 text-white rounded-lg flex items-center justify-center">⚓</div>
+              <span>כלי העוגן ל-MTSS</span>
+            </div>
+            {data && (
+              <div className="flex gap-2">
+                <Button variant={screen === 'class' ? 'primary' : 'secondary'} onClick={() => setScreen('class')} className="text-sm">
+                  <Users className="w-4 h-4" /> תוכנית כיתתית
+                </Button>
+                <Button variant={screen === 'individual' ? 'primary' : 'secondary'} onClick={() => setScreen('individual')} className="text-sm">
+                  <User className="w-4 h-4" /> תוכנית אישית
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      </nav>
+
+      <main className="max-w-6xl mx-auto p-6 min-h-[calc(100vh-4rem)]">
+        {screen === 'home' && renderHome()}
+        {screen === 'class' && renderClassPlan()}
+        {screen === 'individual' && renderIndividualPlan()}
+      </main>
+
+      <footer className="bg-slate-800 text-slate-400 py-6 text-center text-sm print:hidden">
+        <p>© 2024 פותח ככלי עזר למחנכות ורכזות הכלה | עיצוב אוניברסלי ללמידה (UDL) וגישת ה-MTSS.</p>
+        <p className="mt-1 text-slate-500">הכלי פועל באופן אנונימי לחלוטין. לא נשמר מידע.</p>
+      </footer>
+    </div>
+  );
+}
